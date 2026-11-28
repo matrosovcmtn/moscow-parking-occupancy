@@ -17,6 +17,30 @@ for the *schema* (dataset structure). Data refreshes use date-based tags.
 
 ---
 
+## [2026-11-28] — mirrors brought back in step
+
+### Added
+- A DOI for the dataset: [10.5281/zenodo.24405339](https://doi.org/10.5281/zenodo.24405339),
+  the concept DOI that always resolves to the newest version. `CITATION.cff`
+  carries it, so GitHub's "Cite this repository" button returns a citation
+  rather than a repository link.
+
+### Changed
+- Figures recomputed on the 2026-11-28 release: 5,293,072 rows, 28,474 declared
+  spaces, period 2025-03-31 to 2026-11-28.
+- The silent-feed count is now measured as of 2026-11-28: 42 of 213 lots
+  reported no free space in the previous 30 days, down from 48 on 2026-11-19;
+  21 have never reported one. Filtering on `feed_silent` drops 14.5% of rows,
+  not 17.0%.
+- Counter-overflow quirks recounted: `free_handicapped_spaces` above declared
+  accessible capacity in 133,952 rows (2.5%, 38 lots), `free_spaces` above
+  declared common capacity in 178,403 rows (3.4%, 58 lots).
+- `refresh.sh` pulls before exporting. Without that any commit made off the
+  server rejected the cron's push the following Monday, silently, which is why
+  this file and the README both carried figures weeks out of date.
+
+---
+
 ## [2026-11-12] — duplicate cleanup and a seven-day gap
 
 ### Removed

@@ -13,8 +13,8 @@
 
 ## TL;DR
 
-- **5.17 million** occupancy records
-- **213 parking lots** with 28,468 total spaces
+- **5.29 million** occupancy records
+- **213 parking lots** with 28,474 total spaces
 - **30-minute granularity**, continuous from **2025-03-31** onwards
 - **Parquet** format, sharded by month (~3–5 MB / file)
 - Source: Moscow Department of Transport public parking data
@@ -110,7 +110,7 @@ planned for v1.1 — see [`CHANGELOG.md`](./CHANGELOG.md).
 >
 > `free_spaces` and `free_handicapped_spaces` are two independent upstream
 > counters, not a total and one of its parts: `free_spaces` is smaller than
-> `free_handicapped_spaces` in 6.7% of rows. Read *Known quirks in the numbers
+> `free_handicapped_spaces` in 6.6% of rows. Read *Known quirks in the numbers
 > themselves* before using either as a bounded count.
 
 Primary key: `(time, parking_id)`. Source poll interval: 30 minutes ± 1 min jitter.
@@ -174,13 +174,13 @@ See [`CHANGELOG.md`](./CHANGELOG.md) for the history of releases.
 
 ---
 
-## Read this before modelling: 48 lots are not what they look like
+## Read this before modelling: 42 lots are not what they look like
 
-**23% of the Moscow lots report a constant zero free spaces.** That looks like
+**20% of the Moscow lots report a constant zero free spaces.** That looks like
 "completely full". It is not — the city registered these lots but does not
 publish their occupancy, or their sensor died.
 
-Measured on 2026-11-19: 48 of 213 lots reported no free space at all in the
+Measured on 2026-11-28: 42 of 213 lots reported no free space at all in the
 previous 30 days. Twenty-one of them never reported one in the entire
 history. The other twenty-seven did once and then went quiet — a 606-space lot
 last showed a free space in April 2026, a 312-space lot at Vykhino in August
@@ -195,7 +195,7 @@ except how to predict a constant.
 ```python
 spots = pd.read_parquet("data/parking_spots.parquet")
 live  = spots.loc[~spots.feed_silent, "id"]
-occ   = occ[occ.parking_id.isin(live)]          # drops 17.0% of rows
+occ   = occ[occ.parking_id.isin(live)]          # drops 14.5% of rows
 ```
 
 `last_free_at` lets you rebuild the flag for any as-of date rather than
@@ -211,9 +211,9 @@ as bounded.
 ## Known quirks in the numbers themselves
 
 Three things will mislead you if you take the columns at face value. Every
-figure below is measured on the current release (5,168,635 rows).
+figure below is measured on the current release (5,293,072 rows).
 
-**1. `occupancy_rate` goes below zero in 19,785 rows (0.38%).** The minimum is
+**1. `occupancy_rate` goes below zero in 19,785 rows (0.37%).** The minimum is
 −1000. They sit in 27 lots between 18 May and 9 December 2025 and nowhere else.
 Before January 2026 the collector computed the percentage without clamping the
 free-space count to the declared capacity, so whenever the city reported more
@@ -222,7 +222,7 @@ was added in January 2026 and no later row is affected. The underlying
 `free_spaces` values are untouched, so nothing is lost:
 
 ```python
-occ = occ[occ.occupancy_rate >= 0]           # drops 0.38% of rows
+occ = occ[occ.occupancy_rate >= 0]           # drops 0.37% of rows
 ```
 
 **2. You cannot recompute `occupancy_rate` from `parking_spots`.** Its
@@ -240,10 +240,10 @@ declared = free_spaces / (1 - occupancy_rate / 100)
 ```
 
 **3. The accessible-space counter emits garbage.** `free_handicapped_spaces`
-exceeds the lot's declared accessible capacity in 131,639 rows (2.5%, 38 lots)
+exceeds the lot's declared accessible capacity in 133,952 rows (2.5%, 38 lots)
 and peaks at 9,979 free accessible spaces in a lot that declares 2 — lot 71, on
 17 June 2026. `free_spaces` likewise exceeds the declared common capacity in
-166,936 rows (3.2%, 58 lots). This is what the upstream API published; we keep
+178,403 rows (3.4%, 58 lots). This is what the upstream API published; we keep
 it rather than silently repairing it, but neither column is bounded by the
 capacity columns in `parking_spots`.
 
@@ -310,7 +310,7 @@ BibTeX:
 
 The dataset grows every week, so results are only reproducible against a fixed
 snapshot. To pin one, cite its version DOI instead: the release of 20 November
-2026 is [`10.5281/zenodo.24405340`](https://doi.org/10.5281/zenodo.24405340), and every later
+2026 is [`10.5281/zenodo.24635688`](https://doi.org/10.5281/zenodo.24635688), and every later
 version gets its own, listed on the Zenodo page.
 
 ---

@@ -3,7 +3,7 @@ message: "If you use this dataset, please cite it as below."
 type: dataset
 title: "Moscow Parking Occupancy Dataset"
 abstract: >-
-  5.17 million half-hourly occupancy observations for 213 municipal car parks in Moscow, continuous since 31 March 2025 and refreshed weekly. Long, dense, public parking-occupancy series are rare: most published work on occupancy prediction still relies on the UCI Parking Birmingham set, which covers three months of 2016. Collected from publicly accessible Moscow Department of Transport parking data; known data quirks are documented rather than cleaned away.
+  5.29 million half-hourly occupancy observations for 213 municipal car parks in Moscow, continuous since 31 March 2025 and refreshed weekly. Long, dense, public parking-occupancy series are rare: most published work on occupancy prediction still relies on the UCI Parking Birmingham set, which covers three months of 2016. Collected from publicly accessible Moscow Department of Transport parking data; known data quirks are documented rather than cleaned away.
 authors:
   - family-names: Matrosov
     given-names: Danil
@@ -15,8 +15,8 @@ identifiers:
     value: "10.5281/zenodo.24405339"
     description: Concept DOI, always resolves to the newest version
   - type: doi
-    value: "10.5281/zenodo.24405340"
-    description: Version DOI of the 2026-11-20 release
+    value: "10.5281/zenodo.24635688"
+    description: Version DOI of the 2026-11-28 release
 repository-code: "https://github.com/matrosovcmtn/moscow-parking-occupancy"
 url: "https://github.com/matrosovcmtn/moscow-parking-occupancy"
 keywords:
@@ -28,5 +28,5 @@ keywords:
   - open data
   - Moscow
   - TimescaleDB
-date-released: 2026-11-20
-version: "2026-11-16"
+date-released: 2026-11-28
+version: "2026-11-28"

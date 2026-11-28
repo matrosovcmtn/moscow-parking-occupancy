@@ -24,7 +24,7 @@ configs:
 
 # Moscow Parking Occupancy Dataset
 
-5.17 million half-hourly occupancy snapshots for **213 municipal parking lots**
+5.29 million half-hourly occupancy snapshots for **213 municipal parking lots**
 in Moscow, continuous since **31 March 2025** and refreshed every Monday.
 
 Long, dense, public occupancy series are rare: most published work on parking
@@ -67,13 +67,13 @@ spots = load_dataset("matrosovdani/moscow-parking-occupancy", "parking_spots", s
 `latitude`, `longitude`, `total_spaces`, `common_spaces`, `handicapped_spaces`,
 `last_free_at`, `feed_silent`.
 
-## Read this before modelling: 48 lots are not what they look like
+## Read this before modelling: 42 lots are not what they look like
 
-**23% of the Moscow lots report a constant zero free spaces.** That looks like
+**20% of the Moscow lots report a constant zero free spaces.** That looks like
 "completely full". It is not — the city registered these lots but does not
 publish their occupancy, or the sensor died.
 
-Measured on 2026-11-19: 48 of 213 lots reported no free space at all in the
+Measured on 2026-11-28: 42 of 213 lots reported no free space at all in the
 previous 30 days; 21 never reported one in the entire history. A 606-space lot
 last showed a free space in April 2026, a 288-space lot never has, a 257-space
 lot near Sportivnaya in May 2026. A 606-space lot does not stay full for seven
@@ -84,7 +84,7 @@ Kept in the data on purpose, but flagged:
 ```python
 spots = spots.to_pandas()
 live = set(spots.loc[~spots.feed_silent, "id"])
-occ = occ.filter(lambda r: r["parking_id"] in live)   # drops 17.0% of rows
+occ = occ.filter(lambda r: r["parking_id"] in live)   # drops 14.5% of rows
 ```
 
 `last_free_at` lets you rebuild the flag for any as-of date instead of
@@ -96,10 +96,10 @@ Treat the target as bounded.
 
 ## Known quirks in the numbers themselves
 
-Measured on the current release (5,168,635 rows). Nothing here is cleaned - this
+Measured on the current release (5,293,072 rows). Nothing here is cleaned - this
 is an observational archive - but none of it should surprise you.
 
-**1. `occupancy_rate` goes below zero in 19,785 rows (0.38%),** down to -1000.
+**1. `occupancy_rate` goes below zero in 19,785 rows (0.37%),** down to -1000.
 All of them sit in 27 lots between 18 May and 9 December 2025. Before January
 2026 the collector computed the percentage without clamping the free-space count
 to the declared capacity, so a lot reporting more free spaces than it officially
@@ -107,7 +107,7 @@ has produced a negative percentage. The clamp landed in January 2026 and no late
 row is affected. `free_spaces` is untouched, so nothing is lost:
 
 ```python
-occ = occ[occ.occupancy_rate >= 0]           # drops 0.38% of rows
+occ = occ[occ.occupancy_rate >= 0]           # drops 0.37% of rows
 ```
 
 **2. You cannot recompute `occupancy_rate` from `parking_spots`.** Its
@@ -122,10 +122,10 @@ declared = free_spaces / (1 - occupancy_rate / 100)
 ```
 
 **3. The accessible-space counter emits garbage.** `free_handicapped_spaces`
-exceeds the declared accessible capacity in 131,639 rows (2.5%, 38 lots) and peaks
+exceeds the declared accessible capacity in 133,952 rows (2.5%, 38 lots) and peaks
 at 9,979 free accessible spaces in a lot that declares 2. `free_spaces` exceeds
-the declared common capacity in 166,936 rows (3.2%, 58 lots), and is *smaller*
-than `free_handicapped_spaces` in 6.7% of rows - the two are independent upstream
+the declared common capacity in 178,403 rows (3.4%, 58 lots), and is *smaller*
+than `free_handicapped_spaces` in 6.6% of rows - the two are independent upstream
 counters, not a total and one of its parts. Neither is bounded by the capacity
 columns.
 
@@ -156,8 +156,8 @@ derivative work that aggregates and republishes them. Keep attribution to both.
 
 Archived on Zenodo: [`10.5281/zenodo.24405339`](https://doi.org/10.5281/zenodo.24405339).
 The DOI follows the newest version; to pin a snapshot cite its version DOI
-instead, which for 20 November 2026 is
-[`10.5281/zenodo.24405340`](https://doi.org/10.5281/zenodo.24405340).
+instead, which for 28 November 2026 is
+[`10.5281/zenodo.24635688`](https://doi.org/10.5281/zenodo.24635688).
 
 ```bibtex
 @dataset{matrosov2026moscowparking,
