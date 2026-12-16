@@ -1,0 +1,21 @@
+name: "Share dataset usage"
+description: "Optionally tell us how you use this dataset"
+title: "[Usage] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Sharing is voluntary. This issue is public. Please omit private information.
+        Все поля необязательны. Обращение будет публичным.
+  - type: textarea
+    id: usage
+    attributes:
+      label: "How are you using the data? / Как вы используете данные?"
+  - type: input
+    id: project
+    attributes:
+      label: "Project link / Ссылка на проект (optional)"
+  - type: textarea
+    id: feedback
+    attributes:
+      label: "Feedback / Обратная связь (optional)"

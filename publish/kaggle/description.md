@@ -130,3 +130,10 @@ Canonical source, full documentation and the exact export pipeline:
 https://github.com/matrosovcmtn/moscow-parking-occupancy
 
 Maintained by [ParkOut](https://parkout.ru).
+
+## Share how you use this dataset
+
+[**Расскажите, как используете данные**](https://github.com/matrosovcmtn/moscow-parking-occupancy/issues/new?template=dataset-usage.yml) · [Share how you use the data](https://github.com/matrosovcmtn/moscow-parking-occupancy/issues/new?template=dataset-usage.yml)
+
+Sharing is voluntary. You can describe a project or give feedback in a public
+GitHub issue. Please omit private information.
