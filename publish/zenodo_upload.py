@@ -6,6 +6,7 @@
     ZENODO_TOKEN=... ZENODO_DRAFT=1 python3 ...                  # только черновик
     ZENODO_TOKEN=... ZENODO_PUBLISH_DRAFT=1 python3 ...          # опубликовать черновик
     ZENODO_TOKEN=... ZENODO_HOST=sandbox.zenodo.org python3 ...  # песочница
+    ZENODO_TOKEN=... ZENODO_VERSION=2026-12-07 python3 ...        # подписать версию
 
 Опубликованную запись на Zenodo нельзя удалить, поэтому по умолчанию стоит
 сначала собрать черновик (ZENODO_DRAFT=1), открыть его ссылку глазами и только
@@ -72,6 +73,11 @@ def main() -> int:
         die("не задан ZENODO_TOKEN")
     auth = {"Authorization": f"Bearer {token}"}
     meta = json.loads((REPO / ".zenodo.json").read_text())
+    # Zenodo shows this label beside the version DOI. Two versions published the
+    # same day are otherwise told apart only by their DOI, so set it when a run
+    # deposits a particular snapshot rather than simply the newest data.
+    if os.environ.get("ZENODO_VERSION"):
+        meta["version"] = os.environ["ZENODO_VERSION"]
 
     # Публикация черновика, собранного прошлым запуском с ZENODO_DRAFT=1.
     if os.environ.get("ZENODO_PUBLISH_DRAFT") == "1":
