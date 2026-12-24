@@ -39,6 +39,10 @@ REPO = pathlib.Path(__file__).resolve().parent.parent
 HOST = os.environ.get("ZENODO_HOST", "zenodo.org")
 API = f"https://{HOST}/api"
 # Повторы загрузки: Zenodo отдаёт 5xx под нагрузкой, см. цикл ниже.
+# Ждать ответа дольше нескольких минут бессмысленно: файлы здесь меньше мегабайта
+# и на исправном сервере уходят за секунды. Прежние 1800 с означали, что один
+# повисший запрос молча держал выкладку полчаса, а шесть попыток, три часа.
+UPLOAD_READ_TIMEOUT = 120
 UPLOAD_TRIES = 6
 BACKOFF = 5
 RETRY_CODES = (429, 500, 502, 503, 504)
@@ -55,6 +59,33 @@ def check(resp, what: str, ok=(200, 201, 202)):
     if resp.status_code not in ok:
         die(f"{what}: HTTP {resp.status_code}\n{resp.text[:600]}")
     return resp.json() if resp.content else {}
+
+
+def call(method: str, url: str, what: str, ok=(200, 201, 202), **kw):
+    """Запрос к Zenodo с повторами: их сервер отдаёт 5xx и рвёт соединение.
+
+    Повторяется всё, а не только загрузка файлов: выкладка уже падала на
+    ReadTimeout в обычном GET черновика, и толку от стойкой загрузки нет, если
+    запрос перед ней роняет весь запуск.
+    """
+    kw.setdefault("timeout", 120)
+    for attempt in range(1, UPLOAD_TRIES + 1):
+        try:
+            resp = getattr(requests, method)(url, **kw)
+        except requests.RequestException as exc:
+            reason = type(exc).__name__
+        else:
+            if resp.status_code in ok:
+                return resp.json() if resp.content else {}
+            reason = f"HTTP {resp.status_code}"
+            if resp.status_code not in RETRY_CODES:
+                check(resp, what, ok)
+        if attempt == UPLOAD_TRIES:
+            die(f"{what}: {reason} после {UPLOAD_TRIES} попыток")
+        delay = BACKOFF * 2 ** (attempt - 1)
+        print(f"  {what}: {reason}, повтор через {delay} с", flush=True)
+        time.sleep(delay)
+    return {}
 
 
 def describe_data() -> dict:
@@ -109,9 +140,8 @@ def find_draft(auth: dict, concept) -> dict:
     """Неопубликованный черновик этой же записи, если он остался от прошлого запуска."""
     if not concept:
         return {}
-    r = check(requests.get(f"{API}/deposit/depositions", headers=auth,
-                           params={"size": 100, "sort": "mostrecent"}, timeout=120),
-              "список записей")
+    r = call("get", f"{API}/deposit/depositions", "список записей",
+             headers=auth, params={"size": 100, "sort": "mostrecent"})
     for d in r:
         if str(d.get("conceptrecid")) == str(concept) and not d.get("submitted"):
             return d
@@ -120,8 +150,8 @@ def find_draft(auth: dict, concept) -> dict:
 
 def publish_deposition(auth: dict, dep_id: str) -> int:
     """Публикует запись и печатает DOI. С этого момента её нельзя удалить."""
-    published = check(requests.post(f"{API}/deposit/depositions/{dep_id}/actions/publish",
-                                    headers=auth, timeout=300), "публикация")
+    published = call("post", f"{API}/deposit/depositions/{dep_id}/actions/publish",
+                     "публикация", headers=auth, timeout=300)
     STATE.write_text(str(dep_id) + "\n")
     DRAFT.unlink(missing_ok=True)
 
@@ -169,8 +199,8 @@ def main() -> int:
 
     previous = STATE.read_text().strip() if STATE.exists() else ""
     if previous:
-        prev = check(requests.get(f"{API}/deposit/depositions/{previous}", headers=auth,
-                                  timeout=60), "чтение прошлой записи")
+        prev = call("get", f"{API}/deposit/depositions/{previous}",
+                    "чтение прошлой записи", headers=auth)
         concept = prev.get("conceptrecid")
         # Прерванный прошлый запуск оставляет неопубликованный черновик, и
         # actions/newversion поверх него отвечает 400 "Please remove all files
@@ -182,27 +212,27 @@ def main() -> int:
             print(f"нашёлся незавершённый черновик {dep_id}, продолжаю в нём")
             # Список записей отдаёт урезанное представление без links.bucket,
             # поэтому черновик надо дочитать по идентификатору.
-            dep = check(requests.get(f"{API}/deposit/depositions/{dep_id}", headers=auth,
-                                     timeout=60), "чтение черновика")
+            dep = call("get", f"{API}/deposit/depositions/{dep_id}",
+                       "чтение черновика", headers=auth)
         else:
             print(f"запись уже есть ({previous}), создаю новую версию")
-            r = check(requests.post(f"{API}/deposit/depositions/{previous}/actions/newversion",
-                                    headers=auth, timeout=120), "newversion")
+            r = call("post", f"{API}/deposit/depositions/{previous}/actions/newversion",
+                     "newversion", headers=auth)
             dep_id = r["links"]["latest_draft"].rstrip("/").split("/")[-1]
-            dep = check(requests.get(f"{API}/deposit/depositions/{dep_id}", headers=auth,
-                                     timeout=60), "чтение черновика")
+            dep = call("get", f"{API}/deposit/depositions/{dep_id}",
+                       "чтение черновика", headers=auth)
             # Файлы прошлой версии переносятся в новый черновик автоматически,
             # и старые надо убрать, иначе в версии окажутся оба набора. Только
             # на этой ветке: в найденном черновике лежит уже то, что мы сами
             # туда положили прошлым запуском, и удалять его нечего.
             for f in dep.get("files", []):
-                requests.delete(f"{API}/deposit/depositions/{dep_id}/files/{f['id']}",
-                                headers=auth, timeout=60)
-            dep = check(requests.get(f"{API}/deposit/depositions/{dep_id}", headers=auth,
-                                     timeout=60), "перечитывание черновика")
+                call("delete", f"{API}/deposit/depositions/{dep_id}/files/{f['id']}",
+                     "удаление перенесённого файла", ok=(200, 204), headers=auth)
+            dep = call("get", f"{API}/deposit/depositions/{dep_id}",
+                       "перечитывание черновика", headers=auth)
     else:
-        dep = check(requests.post(f"{API}/deposit/depositions", headers=auth, json={},
-                                  timeout=120), "создание записи")
+        dep = call("post", f"{API}/deposit/depositions", "создание записи",
+                   headers=auth, json={})
         dep_id = dep["id"]
         print(f"создана запись {dep_id}")
 
@@ -225,7 +255,7 @@ def main() -> int:
             try:
                 with open(path, "rb") as fh:
                     resp = requests.put(f"{bucket}/{name}", data=fh, headers=auth,
-                                        timeout=1800)
+                                        timeout=(10, UPLOAD_READ_TIMEOUT))
             except requests.RequestException as exc:
                 resp = None
                 reason = type(exc).__name__
@@ -244,9 +274,9 @@ def main() -> int:
             time.sleep(delay)
         print(f"  загружен {name}", flush=True)
 
-    check(requests.put(f"{API}/deposit/depositions/{dep_id}",
-                       headers={**auth, "Content-Type": "application/json"},
-                       data=json.dumps({"metadata": meta}), timeout=120), "метаданные")
+    call("put", f"{API}/deposit/depositions/{dep_id}", "метаданные",
+         headers={**auth, "Content-Type": "application/json"},
+         data=json.dumps({"metadata": meta}))
 
     if os.environ.get("ZENODO_DRAFT") == "1":
         DRAFT.write_text(str(dep_id) + "\n")
