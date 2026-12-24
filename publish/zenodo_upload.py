@@ -29,6 +29,7 @@ import glob
 import json
 import os
 import pathlib
+import re
 import sys
 import time
 
@@ -56,21 +57,42 @@ def check(resp, what: str, ok=(200, 201, 202)):
     return resp.json() if resp.content else {}
 
 
-def count_rows() -> int:
-    """Строк занятости во всех файлах data/occupancy_*.parquet рабочего дерева."""
+def describe_data() -> dict:
+    """Числа для описания, посчитанные по тем же файлам, что уходят в эту версию.
+
+    Архив обновляется еженедельно, и каждое из них плывёт: между срезами 7 и 14
+    декабря 2026 года feed_silent сменился с 40 на 38, а превышений заявленной
+    вместимости стало 134 299 против 135 328, потому что город пересмотрел
+    вместимость у части объектов. Держать такие числа в тексте описания руками
+    значит публиковать неправду через неделю после правки.
+    """
     try:
-        import pyarrow.parquet as pq
+        import pandas as pd
     except ImportError:
-        die("для описания нужен pyarrow: pip install pyarrow")
+        die("для описания нужен pandas: pip install pandas")
     files = sorted(glob.glob(str(REPO / "data" / "occupancy_*.parquet")))
-    if not files:
-        die("не из чего считать строки: нет data/occupancy_*.parquet")
-    return sum(pq.ParquetFile(f).metadata.num_rows for f in files)
+    meta = REPO / "data" / "parking_spots.parquet"
+    if not files or not meta.exists():
+        die("не из чего считать описание: нет data/occupancy_*.parquet "
+            "или data/parking_spots.parquet")
+    occ = pd.concat([pd.read_parquet(f) for f in files], ignore_index=True)
+    spots = pd.read_parquet(meta)
 
-
-def human_rows(n: int) -> str:
-    """2 046 354 -> "2.05 million"; описание говорит порядок, а не точный счёт."""
-    return f"{n / 1e6:.2f} million"
+    free = occ.groupby("parking_id").free_spaces
+    constant_zero = int(((free.max() == 0) & (free.min() == 0)).sum())
+    negative = int((occ.occupancy_rate < 0).sum())
+    capacity = spots.set_index("id").handicapped_spaces
+    joined = occ.join(capacity, on="parking_id")
+    over = int((joined.free_handicapped_spaces > joined.handicapped_spaces).sum())
+    return {
+        "OCCUPANCY_ROWS": f"{len(occ) / 1e6:.2f} million",
+        "LOT_COUNT": f"{len(spots):,}",
+        "NEGATIVE_ROWS": f"{negative:,}",
+        "NEGATIVE_PCT": f"{100 * negative / len(occ):.2f}%",
+        "CONSTANT_ZERO_LOTS": f"{constant_zero:,}",
+        "FEED_SILENT_LOTS": f"{int(spots.feed_silent.sum()):,}",
+        "OVER_CAPACITY_ROWS": f"{over:,}",
+    }
 
 
 def md5(path: str) -> str:
@@ -123,12 +145,13 @@ def main() -> int:
     # deposits a particular snapshot rather than simply the newest data.
     if os.environ.get("ZENODO_VERSION"):
         meta["version"] = os.environ["ZENODO_VERSION"]
-    # Архив обновляется еженедельно, поэтому число наблюдений в описании нельзя
-    # держать руками: оно устаревает к следующему понедельнику. Описание несёт
-    # подстановку, а счёт берётся из тех самых файлов, что уходят в эту версию.
-    if "{OCCUPANCY_ROWS}" in meta.get("description", ""):
-        meta["description"] = meta["description"].replace(
-            "{OCCUPANCY_ROWS}", human_rows(count_rows()))
+    # Подстановки в описании заполняются из самих данных, см. describe_data.
+    if re.search(r"\{[A-Z_]+\}", meta.get("description", "")):
+        for key, value in describe_data().items():
+            meta["description"] = meta["description"].replace("{" + key + "}", value)
+        left = re.findall(r"\{[A-Z_]+\}", meta["description"])
+        if left:
+            die(f"в описании остались нераскрытые подстановки: {sorted(set(left))}")
 
     # Публикация черновика, собранного прошлым запуском с ZENODO_DRAFT=1.
     if os.environ.get("ZENODO_PUBLISH_DRAFT") == "1":
