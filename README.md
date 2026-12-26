@@ -261,6 +261,18 @@ capacity columns in `parking_spots`.
   driver information is collected or shared.
 - **Gaps may exist** during source-API outages or our collector downtime
   (April 2026 had a 55-day backup gap — collection itself was fine).
+- **There is a seven-day hole in November 2026.** No data between 2026-11-05
+  10:00 and 2026-11-12 06:30 UTC: 330 consecutive half-hour slots. A database
+  constraint requiring half-hour-aligned timestamps was deployed ahead of the
+  collector that produces them, every write was rejected for a week, and the
+  collector logged success throughout. The source publishes current state only,
+  so the week cannot be recovered. The same hole, to the slot, is in the
+  [Melbourne dataset](https://github.com/matrosovcmtn/melbourne-parking-occupancy):
+  one collector serves both.
+- **Shorter gaps.** Polling was irregular from 4 to 9 September 2026, with 123
+  of 289 expected slots present. Two further multi-day gaps sit in 2025, around
+  31 August to 4 September and 16 to 20 October. In total 1,243 half-hour slots
+  of an expected 29,860 carry no report.
 
 ---
 
